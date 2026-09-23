@@ -47,6 +47,8 @@ if command -v starship &> /dev/null; then
     starship init zsh > "$STARSHIP_INIT_CACHE"
   fi
   source "$STARSHIP_INIT_CACHE"
+  # No right-prompt modules: avoid a second Starship process per prompt.
+  RPROMPT=''
 fi
 
 
@@ -88,5 +90,4 @@ else
   zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
   alias ls='ls --color=auto'
 fi
-
 

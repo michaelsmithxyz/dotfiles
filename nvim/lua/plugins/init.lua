@@ -193,42 +193,65 @@ return {
     lazy = false,
     config = function()
       local jj_rev = ''
+      local jj_running = false
+      local stopped = false
 
       local function refresh_jj()
-        local stdout = vim.uv.new_pipe()
-        vim.uv.spawn('jj', {
-          args = { 
+        if stopped or jj_running then
+          return
+        end
+        local cwd = vim.fn.getcwd()
+        jj_running = true
+        local ok = pcall(
+          vim.system,
+          {
+            'jj',
             'log',
             '--at-op=@',
             '--ignore-working-copy',
             '-r', '@',
-            '--no-graph', 
+            '--no-graph',
             '--template', 'change_id.shortest(8)',
           },
-          stdio = { nil, stdout, nil },
-        }, function(code)
-          if code ~= 0 then
-            jj_rev = ''
-            stdout:close()
-            return
-          end
-          stdout:read_start(function(err, data)
-            if not err and data then
-              jj_rev = vim.trim(data)
+          { cwd = cwd, text = true, timeout = 2000 },
+          vim.schedule_wrap(function(result)
+            jj_running = false
+            if stopped then
+              return
             end
-            stdout:close()
+            if cwd ~= vim.fn.getcwd() then
+              jj_rev = ''
+              refresh_jj()
+              return
+            end
+            jj_rev = result.code == 0 and vim.trim(result.stdout or '') or ''
           end)
-        end)
+        )
+        if not ok then
+          jj_running = false
+          jj_rev = ''
+        end
       end
 
       refresh_jj()
 
-      vim.api.nvim_create_autocmd({ 'BufEnter', 'FocusGained', 'DirChanged' }, {
+      local group = vim.api.nvim_create_augroup('jj-statusline', { clear = true })
+      vim.api.nvim_create_autocmd({ 'BufEnter', 'FocusGained', 'DirChanged', 'ShellCmdPost' }, {
+        group = group,
         callback = refresh_jj,
       })
 
       local timer = vim.uv.new_timer()
-      timer:start(1000, 1000, function() refresh_jj() end)
+      timer:start(5000, 5000, vim.schedule_wrap(refresh_jj))
+      vim.api.nvim_create_autocmd('VimLeavePre', {
+        group = group,
+        once = true,
+        callback = function()
+          stopped = true
+          timer:stop()
+          timer:close()
+        end,
+      })
 
       require('lualine').setup({
         options = {

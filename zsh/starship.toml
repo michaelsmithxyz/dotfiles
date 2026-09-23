@@ -22,6 +22,8 @@ success_symbol = '[➜](bold green)'
 error_symbol = '[➜](bold red)'
 
 [custom.jj]
-when = "jj-starship detect"
+# jj-starship already detects repositories and emits nothing outside them.
+# A string condition would invoke this custom shell a second time.
+when = true
 shell = ["jj-starship", "--no-symbol", "--bookmarks-display-limit", "1"]
-format = "$output "
+format = "($output )"
